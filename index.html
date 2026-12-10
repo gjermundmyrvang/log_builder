@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Log Builder</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+    <header class="site-header">
+        <h1>Log Builder</h1>
+        <p>Build a simple timber structure and track material usage.</p>
+    </header>
+
+    <main class="app-layout">
+        <aside class="panel" aria-label="Project controls">
+            <h2>Material</h2>
+
+            <dl class="material-details">
+                <div>
+                    <dt>Cross section</dt>
+                    <dd><span id="width-mm">40</span> × <span id="height-mm">40</span> mm</dd>
+                </div>
+                <div>
+                    <dt>Number of logs</dt>
+                    <dd id="log-count">0</dd>
+                </div>
+                <div>
+                    <dt>Total material</dt>
+                    <dd id="total-length">0.00 m</dd>
+                </div>
+            </dl>
+            <form id="add-log-form">
+                <h2>Add log</h2>
+
+                <label for="log-length-mm">Length (mm)</label>
+                <input id="log-length-mm" name="lengthMm" type="number" min="1" step="1" value="1200" required />
+
+                <label for="parent-log-id">Connect to</label>
+                <select id="parent-log-id" name="parentLogId"></select>
+
+                <label for="connection-position">Connection point</label>
+                <select id="connection-position" name="connectionPosition">
+                    <option value="0">Start</option>
+                    <option value="0.5" selected>Middle</option>
+                    <option value="1">End</option>
+                    <option value="custom">Custom</option>
+                </select>
+
+                <div id="custom-position-container" hidden>
+                    <label for="custom-position-percent">Custom position (%)</label>
+                    <input id="custom-position-percent" name="customPositionPercent" type="number" min="0" max="100"
+                        step="1" value="50" />
+                </div>
+
+                <label for="log-direction">Direction</label>
+                <select id="log-direction" name="direction">
+                    <option value="x">X axis</option>
+                    <option value="y">Y axis (vertical)</option>
+                    <option value="z">Z axis</option>
+                </select>
+
+                <button type="submit">Add log</button>
+
+                <p id="form-error" role="alert" hidden></p>
+            </form>
+
+
+            <div class="logs-heading">
+                <h2>Logs</h2>
+                <button id="undo-button" type="button" disabled>
+                    Undo last addition
+                </button>
+            </div>
+
+            <ol id="log-list"></ol>
+
+
+        </aside>
+
+        <section class="preview-panel" aria-label="Structure preview">
+            <h2>Structure preview</h2>
+
+            <div id="three-preview" class="preview-placeholder"></div>
+
+        </section>
+    </main>
+
+    <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.181.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.181.0/examples/jsm/"
+    }
+  }
+</script>
+
+    <script type="module" src="app.js"></script>
+
+
+</body>
+
+</html>

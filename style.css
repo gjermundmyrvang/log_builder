@@ -1,0 +1,90 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: sans-serif;
+}
+
+.site-header,
+.app-layout {
+  padding: 1rem;
+}
+
+.app-layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 1rem;
+}
+
+.panel,
+.preview-panel {
+  border: 1px solid #ccc;
+  padding: 1rem;
+}
+
+.material-details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+
+.material-details dd {
+  margin: 0;
+}
+
+#three-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 700px) {
+  .app-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+form {
+  margin-top: 1rem;
+}
+
+label,
+input,
+button {
+  display: block;
+}
+
+input,
+button {
+  margin-top: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+
+#form-error {
+  color: #b00020;
+}
+
+.logs-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.logs-heading h2 {
+  margin: 0;
+}
+
+.logs-heading button,
+#log-list button {
+  display: inline-block;
+}
+
+select {
+  display: block;
+  margin-top: 0.25rem;
+  margin-bottom: 0.75rem;
+}
