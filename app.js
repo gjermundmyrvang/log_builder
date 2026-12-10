@@ -1,17 +1,29 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-// We use millimetres internally to keep measurements precise and consistent.
 const project = {
   material: {
     widthMm: 40,
     heightMm: 40,
   },
+
+  // Parameters are stored in millimetres.
+  parameters: [],
+
   logs: [],
 };
 
+const addParameterForm = document.querySelector("#add-parameter-form");
+const parameterNameInput = document.querySelector("#parameter-name");
+const parameterValueInput = document.querySelector("#parameter-value-mm");
+const parameterError = document.querySelector("#parameter-error");
+const parameterList = document.querySelector("#parameter-list");
+
 const addLogForm = document.querySelector("#add-log-form");
+const logLengthSourceSelect = document.querySelector("#log-length-source");
+const fixedLengthContainer = document.querySelector("#fixed-length-container");
 const logLengthInput = document.querySelector("#log-length-mm");
+
 const parentLogSelect = document.querySelector("#parent-log-id");
 const connectionPositionSelect = document.querySelector("#connection-position");
 const customPositionContainer = document.querySelector(
@@ -21,6 +33,7 @@ const customPositionPercentInput = document.querySelector(
   "#custom-position-percent",
 );
 const directionSelect = document.querySelector("#log-direction");
+
 const formError = document.querySelector("#form-error");
 const logList = document.querySelector("#log-list");
 const undoButton = document.querySelector("#undo-button");
@@ -28,18 +41,44 @@ const previewElement = document.querySelector("#three-preview");
 
 let renderLogsInThreeScene = () => {};
 
+/*
+A log uses either:
+
+{
+  fixedLengthMm: 800,
+  lengthParameterId: null
+}
+
+or:
+
+{
+  fixedLengthMm: null,
+  lengthParameterId: "..."
+}
+*/
+
+function getParameterById(parameterId) {
+  return project.parameters.find((parameter) => parameter.id === parameterId);
+}
+
+function getLogLengthMm(log) {
+  if (log.lengthParameterId !== null) {
+    const parameter = getParameterById(log.lengthParameterId);
+
+    if (!parameter) {
+      return 0;
+    }
+
+    return parameter.valueMm;
+  }
+
+  return log.fixedLengthMm;
+}
+
 function getTotalLengthMm(logs) {
-  return logs.reduce((totalMm, log) => totalMm + log.lengthMm, 0);
-}
-
-function showFormError(message) {
-  formError.textContent = message;
-  formError.hidden = false;
-}
-
-function clearFormError() {
-  formError.textContent = "";
-  formError.hidden = true;
+  return logs.reduce((totalMm, log) => {
+    return totalMm + getLogLengthMm(log);
+  }, 0);
 }
 
 function getDirectionVector(direction) {
@@ -53,13 +92,69 @@ function getDirectionVector(direction) {
 }
 
 function getPointOnLog(log, position) {
+  const start = getLogStart(log);
   const direction = getDirectionVector(log.direction);
+  const lengthMm = getLogLengthMm(log);
 
   return {
-    x: log.start.x + direction.x * log.lengthMm * position,
-    y: log.start.y + direction.y * log.lengthMm * position,
-    z: log.start.z + direction.z * log.lengthMm * position,
+    x: start.x + direction.x * lengthMm * position,
+    y: start.y + direction.y * lengthMm * position,
+    z: start.z + direction.z * lengthMm * position,
   };
+}
+
+/*
+For a base log, start is stored directly.
+
+For connected logs, start is calculated from its parent every time.
+This is what makes the whole structure update when a parameter changes.
+*/
+function getLogStart(log) {
+  if (log.parentLogId === null) {
+    return log.start;
+  }
+
+  const parentLog = project.logs.find(
+    (candidate) => candidate.id === log.parentLogId,
+  );
+
+  if (!parentLog) {
+    return log.start;
+  }
+
+  return getPointOnLog(parentLog, log.connectionPosition);
+}
+
+function showFormError(message) {
+  formError.textContent = message;
+  formError.hidden = false;
+}
+
+function clearFormError() {
+  formError.textContent = "";
+  formError.hidden = true;
+}
+
+function showParameterError(message) {
+  parameterError.textContent = message;
+  parameterError.hidden = false;
+}
+
+function clearParameterError() {
+  parameterError.textContent = "";
+  parameterError.hidden = true;
+}
+
+function getLengthDescription(log) {
+  if (log.lengthParameterId !== null) {
+    const parameter = getParameterById(log.lengthParameterId);
+
+    if (parameter) {
+      return `${parameter.name} = ${parameter.valueMm} mm`;
+    }
+  }
+
+  return `${getLogLengthMm(log)} mm`;
 }
 
 function getConnectionDescription(log) {
@@ -72,6 +167,26 @@ function getConnectionDescription(log) {
   );
 
   return `Connected to Log ${parentIndex + 1} at ${(log.connectionPosition * 100).toFixed(0)}%`;
+}
+
+function deleteParameter(parameterId) {
+  const isUsedByALog = project.logs.some(
+    (log) => log.lengthParameterId === parameterId,
+  );
+
+  if (isUsedByALog) {
+    showParameterError(
+      "This parameter is used by one or more logs and cannot be deleted.",
+    );
+    return;
+  }
+
+  project.parameters = project.parameters.filter(
+    (parameter) => parameter.id !== parameterId,
+  );
+
+  clearParameterError();
+  renderProject();
 }
 
 function deleteLog(logId) {
@@ -87,8 +202,93 @@ function deleteLog(logId) {
   }
 
   project.logs = project.logs.filter((log) => log.id !== logId);
+
   clearFormError();
   renderProject();
+}
+
+function renderParameterList() {
+  parameterList.replaceChildren();
+
+  for (const parameter of project.parameters) {
+    const item = document.createElement("li");
+    item.className = "parameter-row";
+
+    const name = document.createElement("strong");
+    name.textContent = `${parameter.name}:`;
+
+    const valueInput = document.createElement("input");
+    valueInput.type = "number";
+    valueInput.min = "1";
+    valueInput.step = "1";
+    valueInput.value = parameter.valueMm;
+    valueInput.setAttribute(
+      "aria-label",
+      `${parameter.name} value in millimetres`,
+    );
+
+    valueInput.addEventListener("change", () => {
+      const valueMm = Number(valueInput.value);
+
+      if (!Number.isInteger(valueMm) || valueMm <= 0) {
+        showParameterError(
+          "Parameter values must be whole numbers above 0 mm.",
+        );
+        valueInput.value = parameter.valueMm;
+        return;
+      }
+
+      parameter.valueMm = valueMm;
+      clearParameterError();
+      renderProject();
+    });
+
+    const unit = document.createElement("span");
+    unit.textContent = "mm";
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.textContent = "Delete";
+    deleteButton.addEventListener("click", () => {
+      deleteParameter(parameter.id);
+    });
+
+    item.append(name, valueInput, unit, deleteButton);
+    parameterList.append(item);
+  }
+}
+
+function renderLengthSourceOptions() {
+  const previousValue = logLengthSourceSelect.value;
+
+  logLengthSourceSelect.replaceChildren();
+
+  const fixedOption = document.createElement("option");
+  fixedOption.value = "fixed";
+  fixedOption.textContent = "Fixed length";
+  logLengthSourceSelect.append(fixedOption);
+
+  for (const parameter of project.parameters) {
+    const option = document.createElement("option");
+    option.value = parameter.id;
+    option.textContent = `${parameter.name} (${parameter.valueMm} mm)`;
+    logLengthSourceSelect.append(option);
+  }
+
+  const valueStillExists = [...logLengthSourceSelect.options].some(
+    (option) => option.value === previousValue,
+  );
+
+  logLengthSourceSelect.value = valueStillExists ? previousValue : "fixed";
+
+  updateFixedLengthVisibility();
+}
+
+function updateFixedLengthVisibility() {
+  const usesFixedLength = logLengthSourceSelect.value === "fixed";
+
+  fixedLengthContainer.hidden = !usesFixedLength;
+  logLengthInput.required = usesFixedLength;
 }
 
 function renderParentLogOptions() {
@@ -104,7 +304,6 @@ function renderParentLogOptions() {
 
     parentLogSelect.disabled = true;
     connectionPositionSelect.disabled = true;
-    directionSelect.disabled = false;
     return;
   }
 
@@ -114,7 +313,7 @@ function renderParentLogOptions() {
   for (const [index, log] of project.logs.entries()) {
     const option = document.createElement("option");
     option.value = log.id;
-    option.textContent = `Log ${index + 1} (${log.lengthMm} mm)`;
+    option.textContent = `Log ${index + 1} (${getLogLengthMm(log)} mm)`;
     parentLogSelect.append(option);
   }
 
@@ -131,7 +330,8 @@ function renderLogList() {
 
     const description = document.createElement("span");
     description.textContent =
-      `Log ${index + 1}: ${log.lengthMm} mm, ${log.direction.toUpperCase()} direction — ` +
+      `Log ${index + 1}: ${getLengthDescription(log)}, ` +
+      `${log.direction.toUpperCase()} direction — ` +
       getConnectionDescription(log);
 
     const deleteButton = document.createElement("button");
@@ -158,6 +358,8 @@ function renderProject() {
 
   undoButton.disabled = project.logs.length === 0;
 
+  renderParameterList();
+  renderLengthSourceOptions();
   renderParentLogOptions();
   renderLogList();
   renderLogsInThreeScene();
@@ -185,16 +387,13 @@ function createThreePreview() {
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
 
-  // 20,000 mm = 20 m wide grid, divided into 100 squares of 200 mm each.
   const grid = new THREE.GridHelper(20_000, 100, 0x555555, 0xaaaaaa);
-
   scene.add(grid);
 
   const axes = new THREE.AxesHelper(1000);
   scene.add(axes);
 
-  const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
-  scene.add(ambientLight);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.5));
 
   const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
   directionalLight.position.set(1000, 2000, 1000);
@@ -244,8 +443,6 @@ function createThreePreview() {
     });
 
     const label = new THREE.Sprite(material);
-
-    // Size is expressed in the same millimetre-based scene units as the logs.
     label.scale.set(180, 68, 1);
     label.renderOrder = 1;
 
@@ -257,13 +454,11 @@ function createThreePreview() {
       const logVisual = logGroup.children[0];
 
       logVisual.traverse((object) => {
-        // Each text label owns a canvas texture and material.
         if (object.isSprite) {
           object.material.map.dispose();
           object.material.dispose();
         }
 
-        // Only dispose the BoxGeometry created specifically for a log.
         if (object.userData.isLogMesh) {
           object.geometry.dispose();
         }
@@ -275,49 +470,53 @@ function createThreePreview() {
 
   function createLogGeometry(log) {
     const { widthMm, heightMm } = project.material;
+    const lengthMm = getLogLengthMm(log);
 
     if (log.direction === "x") {
-      return new THREE.BoxGeometry(log.lengthMm, heightMm, widthMm);
+      return new THREE.BoxGeometry(lengthMm, heightMm, widthMm);
     }
 
     if (log.direction === "y") {
-      return new THREE.BoxGeometry(widthMm, log.lengthMm, widthMm);
+      return new THREE.BoxGeometry(widthMm, lengthMm, widthMm);
     }
 
-    return new THREE.BoxGeometry(widthMm, heightMm, log.lengthMm);
+    return new THREE.BoxGeometry(widthMm, heightMm, lengthMm);
   }
 
   function renderLogs() {
     clearLogMeshes();
 
     for (const [index, log] of project.logs.entries()) {
-      const geometry = createLogGeometry(log);
-      const mesh = new THREE.Mesh(geometry, logMaterial);
-      mesh.userData.isLogMesh = true;
-
+      const lengthMm = getLogLengthMm(log);
       const direction = getDirectionVector(log.direction);
+      const startPosition = getLogStart(log);
 
-      const start = new THREE.Vector3(log.start.x, log.start.y, log.start.z);
+      const start = new THREE.Vector3(
+        startPosition.x,
+        startPosition.y,
+        startPosition.z,
+      );
 
       const end = new THREE.Vector3(
-        log.start.x + direction.x * log.lengthMm,
-        log.start.y + direction.y * log.lengthMm,
-        log.start.z + direction.z * log.lengthMm,
+        start.x + direction.x * lengthMm,
+        start.y + direction.y * lengthMm,
+        start.z + direction.z * lengthMm,
       );
 
       const centre = new THREE.Vector3(
-        log.start.x + (direction.x * log.lengthMm) / 2,
-        log.start.y + (direction.y * log.lengthMm) / 2,
-        log.start.z + (direction.z * log.lengthMm) / 2,
+        start.x + (direction.x * lengthMm) / 2,
+        start.y + (direction.y * lengthMm) / 2,
+        start.z + (direction.z * lengthMm) / 2,
       );
 
+      const geometry = createLogGeometry(log);
+      const mesh = new THREE.Mesh(geometry, logMaterial);
+      mesh.userData.isLogMesh = true;
       mesh.position.copy(centre);
 
-      // Keep all visual elements belonging to this log together.
       const logVisual = new THREE.Group();
       logVisual.add(mesh);
 
-      // Green sphere: beginning of the log.
       const startMarker = new THREE.Mesh(
         endpointMarkerGeometry,
         startMarkerMaterial,
@@ -325,7 +524,6 @@ function createThreePreview() {
       startMarker.position.copy(start);
       logVisual.add(startMarker);
 
-      // Red sphere: end of the log.
       const endMarker = new THREE.Mesh(
         endpointMarkerGeometry,
         endMarkerMaterial,
@@ -333,7 +531,6 @@ function createThreePreview() {
       endMarker.position.copy(end);
       logVisual.add(endMarker);
 
-      // The labels are offset upward so they do not sit directly inside the timber.
       const labelOffset = new THREE.Vector3(0, 100, 0);
 
       const logLabel = createTextLabel(`Log ${index + 1}`, "#303030");
@@ -376,6 +573,50 @@ function createThreePreview() {
   animate();
 }
 
+addParameterForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  const name = parameterNameInput.value.trim();
+  const valueMm = Number(parameterValueInput.value);
+
+  const validName = /^[A-Za-z][A-Za-z0-9_-]*$/.test(name);
+  const nameAlreadyExists = project.parameters.some(
+    (parameter) => parameter.name.toLowerCase() === name.toLowerCase(),
+  );
+
+  if (!validName) {
+    showParameterError(
+      "Use a name beginning with a letter, for example width or legLength.",
+    );
+    return;
+  }
+
+  if (nameAlreadyExists) {
+    showParameterError("A parameter with that name already exists.");
+    return;
+  }
+
+  if (!Number.isInteger(valueMm) || valueMm <= 0) {
+    showParameterError("Enter a whole-number value greater than 0 mm.");
+    return;
+  }
+
+  project.parameters.push({
+    id: crypto.randomUUID(),
+    name,
+    valueMm,
+  });
+
+  clearParameterError();
+  parameterNameInput.value = "";
+  renderProject();
+  parameterNameInput.focus();
+});
+
+logLengthSourceSelect.addEventListener("change", () => {
+  updateFixedLengthVisibility();
+});
+
 connectionPositionSelect.addEventListener("change", () => {
   customPositionContainer.hidden = connectionPositionSelect.value !== "custom";
 });
@@ -383,18 +624,30 @@ connectionPositionSelect.addEventListener("change", () => {
 addLogForm.addEventListener("submit", (event) => {
   event.preventDefault();
 
-  const lengthMm = Number(logLengthInput.value);
+  let fixedLengthMm = null;
+  let lengthParameterId = null;
 
-  if (!Number.isInteger(lengthMm) || lengthMm <= 0) {
-    showFormError("Enter a whole-number length greater than 0 mm.");
-    return;
+  if (logLengthSourceSelect.value === "fixed") {
+    fixedLengthMm = Number(logLengthInput.value);
+
+    if (!Number.isInteger(fixedLengthMm) || fixedLengthMm <= 0) {
+      showFormError("Enter a whole-number fixed length greater than 0 mm.");
+      return;
+    }
+  } else {
+    lengthParameterId = logLengthSourceSelect.value;
+
+    if (!getParameterById(lengthParameterId)) {
+      showFormError("Choose a valid length parameter.");
+      return;
+    }
   }
 
   let connectionPosition = 0;
+  let parentLogId = null;
   let start;
 
   if (project.logs.length === 0) {
-    // The first log starts at the origin and rests on the ground grid.
     start = {
       x: 0,
       y: project.material.heightMm / 2,
@@ -410,6 +663,8 @@ addLogForm.addEventListener("submit", (event) => {
       return;
     }
 
+    parentLogId = parentLog.id;
+
     if (connectionPositionSelect.value === "custom") {
       const percent = Number(customPositionPercentInput.value);
 
@@ -423,16 +678,18 @@ addLogForm.addEventListener("submit", (event) => {
       connectionPosition = Number(connectionPositionSelect.value);
     }
 
+    // The actual connected position is recalculated dynamically later.
     start = getPointOnLog(parentLog, connectionPosition);
   }
 
   project.logs.push({
     id: crypto.randomUUID(),
-    lengthMm,
+    fixedLengthMm,
+    lengthParameterId,
     direction: directionSelect.value,
     start,
-    parentLogId: project.logs.length === 0 ? null : parentLogSelect.value,
-    connectionPosition: project.logs.length === 0 ? null : connectionPosition,
+    parentLogId,
+    connectionPosition: parentLogId === null ? null : connectionPosition,
   });
 
   clearFormError();

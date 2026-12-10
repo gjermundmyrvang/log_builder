@@ -88,3 +88,23 @@ select {
   margin-top: 0.25rem;
   margin-bottom: 0.75rem;
 }
+
+#parameter-list {
+  padding-left: 1.25rem;
+}
+
+.parameter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.parameter-row input {
+  width: 7rem;
+  margin: 0;
+}
+
+#parameter-error {
+  color: #b00020;
+}

@@ -32,11 +32,39 @@
                     <dd id="total-length">0.00 m</dd>
                 </div>
             </dl>
+
+            <section>
+                <h2>Parameters</h2>
+
+                <form id="add-parameter-form">
+                    <label for="parameter-name">Name</label>
+                    <input id="parameter-name" name="name" type="text" placeholder="Example: width"
+                        pattern="[A-Za-z][A-Za-z0-9_-]*" required />
+
+                    <label for="parameter-value-mm">Value (mm)</label>
+                    <input id="parameter-value-mm" name="valueMm" type="number" min="1" step="1" value="1200"
+                        required />
+
+                    <button type="submit">Add parameter</button>
+                    <p id="parameter-error" role="alert" hidden></p>
+                </form>
+
+                <ul id="parameter-list"></ul>
+            </section>
+
             <form id="add-log-form">
                 <h2>Add log</h2>
 
-                <label for="log-length-mm">Length (mm)</label>
-                <input id="log-length-mm" name="lengthMm" type="number" min="1" step="1" value="1200" required />
+                <label for="log-length-source">Length source</label>
+                <select id="log-length-source" name="lengthSource">
+                    <option value="fixed">Fixed length</option>
+                </select>
+
+                <div id="fixed-length-container">
+                    <label for="log-length-mm">Fixed length (mm)</label>
+                    <input id="log-length-mm" name="lengthMm" type="number" min="1" step="1" value="1200" required />
+                </div>
+
 
                 <label for="parent-log-id">Connect to</label>
                 <select id="parent-log-id" name="parentLogId"></select>
