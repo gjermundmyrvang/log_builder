@@ -185,10 +185,12 @@ function createThreePreview() {
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
 
-  const grid = new THREE.GridHelper(4000, 20, 0x555555, 0xaaaaaa);
+  // 20,000 mm = 20 m wide grid, divided into 100 squares of 200 mm each.
+  const grid = new THREE.GridHelper(20_000, 100, 0x555555, 0xaaaaaa);
+
   scene.add(grid);
 
-  const axes = new THREE.AxesHelper(500);
+  const axes = new THREE.AxesHelper(1000);
   scene.add(axes);
 
   const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
