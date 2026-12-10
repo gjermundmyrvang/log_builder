@@ -208,12 +208,68 @@ function createThreePreview() {
     roughness: 0.75,
   });
 
+  const startMarkerMaterial = new THREE.MeshStandardMaterial({
+    color: 0x1b8f3a,
+  });
+
+  const endMarkerMaterial = new THREE.MeshStandardMaterial({
+    color: 0xc62828,
+  });
+
+  const endpointMarkerGeometry = new THREE.SphereGeometry(25, 16, 16);
+
+  function createTextLabel(text, backgroundColor) {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+
+    canvas.width = 256;
+    canvas.height = 96;
+
+    context.fillStyle = backgroundColor;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+
+    context.fillStyle = "#ffffff";
+    context.font = "bold 38px sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(text, canvas.width / 2, canvas.height / 2);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: false,
+    });
+
+    const label = new THREE.Sprite(material);
+
+    // Size is expressed in the same millimetre-based scene units as the logs.
+    label.scale.set(180, 68, 1);
+    label.renderOrder = 1;
+
+    return label;
+  }
+
   function clearLogMeshes() {
     while (logGroup.children.length > 0) {
-      const mesh = logGroup.children[0];
+      const logVisual = logGroup.children[0];
 
-      logGroup.remove(mesh);
-      mesh.geometry.dispose();
+      logVisual.traverse((object) => {
+        // Each text label owns a canvas texture and material.
+        if (object.isSprite) {
+          object.material.map.dispose();
+          object.material.dispose();
+        }
+
+        // Only dispose the BoxGeometry created specifically for a log.
+        if (object.userData.isLogMesh) {
+          object.geometry.dispose();
+        }
+      });
+
+      logGroup.remove(logVisual);
     }
   }
 
@@ -234,19 +290,65 @@ function createThreePreview() {
   function renderLogs() {
     clearLogMeshes();
 
-    for (const log of project.logs) {
+    for (const [index, log] of project.logs.entries()) {
       const geometry = createLogGeometry(log);
       const mesh = new THREE.Mesh(geometry, logMaterial);
+      mesh.userData.isLogMesh = true;
+
       const direction = getDirectionVector(log.direction);
 
-      // Three.js boxes are positioned from their centre.
-      mesh.position.set(
+      const start = new THREE.Vector3(log.start.x, log.start.y, log.start.z);
+
+      const end = new THREE.Vector3(
+        log.start.x + direction.x * log.lengthMm,
+        log.start.y + direction.y * log.lengthMm,
+        log.start.z + direction.z * log.lengthMm,
+      );
+
+      const centre = new THREE.Vector3(
         log.start.x + (direction.x * log.lengthMm) / 2,
         log.start.y + (direction.y * log.lengthMm) / 2,
         log.start.z + (direction.z * log.lengthMm) / 2,
       );
 
-      logGroup.add(mesh);
+      mesh.position.copy(centre);
+
+      // Keep all visual elements belonging to this log together.
+      const logVisual = new THREE.Group();
+      logVisual.add(mesh);
+
+      // Green sphere: beginning of the log.
+      const startMarker = new THREE.Mesh(
+        endpointMarkerGeometry,
+        startMarkerMaterial,
+      );
+      startMarker.position.copy(start);
+      logVisual.add(startMarker);
+
+      // Red sphere: end of the log.
+      const endMarker = new THREE.Mesh(
+        endpointMarkerGeometry,
+        endMarkerMaterial,
+      );
+      endMarker.position.copy(end);
+      logVisual.add(endMarker);
+
+      // The labels are offset upward so they do not sit directly inside the timber.
+      const labelOffset = new THREE.Vector3(0, 100, 0);
+
+      const logLabel = createTextLabel(`Log ${index + 1}`, "#303030");
+      logLabel.position.copy(centre).add(labelOffset);
+      logVisual.add(logLabel);
+
+      const startLabel = createTextLabel("Start", "#1b8f3a");
+      startLabel.position.copy(start).add(labelOffset);
+      logVisual.add(startLabel);
+
+      const endLabel = createTextLabel("End", "#c62828");
+      endLabel.position.copy(end).add(labelOffset);
+      logVisual.add(endLabel);
+
+      logGroup.add(logVisual);
     }
   }
 
