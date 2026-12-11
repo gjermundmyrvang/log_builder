@@ -108,3 +108,16 @@ select {
 #parameter-error {
   color: #b00020;
 }
+
+.export-actions {
+  margin-top: 1rem;
+}
+
+.export-actions h2 {
+  margin-bottom: 0.5rem;
+}
+
+.export-actions button {
+  margin-right: 0.5rem;
+  margin-bottom: 0.5rem;
+}

@@ -37,6 +37,11 @@ const directionSelect = document.querySelector("#log-direction");
 const formError = document.querySelector("#form-error");
 const logList = document.querySelector("#log-list");
 const undoButton = document.querySelector("#undo-button");
+const exportCutListButton = document.querySelector("#export-cut-list-button");
+const exportAssemblyGuideButton = document.querySelector(
+  "#export-assembly-guide-button",
+);
+
 const previewElement = document.querySelector("#three-preview");
 
 let renderLogsInThreeScene = () => {};
@@ -346,6 +351,161 @@ function renderLogList() {
   }
 }
 
+function escapeCsvValue(value) {
+  const text = String(value);
+
+  // CSV fields containing commas, quotation marks, or new lines must be quoted.
+  if (/[",\n]/.test(text)) {
+    return `"${text.replaceAll('"', '""')}"`;
+  }
+
+  return text;
+}
+
+function downloadCsv(filename, rows) {
+  const csv = rows.map((row) => row.map(escapeCsvValue).join(",")).join("\n");
+
+  const blob = new Blob([csv], {
+    type: "text/csv;charset=utf-8",
+  });
+
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+
+  document.body.append(link);
+  link.click();
+  link.remove();
+
+  URL.revokeObjectURL(url);
+}
+
+function getLengthSourceDescription(log) {
+  if (log.lengthParameterId !== null) {
+    const parameter = getParameterById(log.lengthParameterId);
+
+    return parameter ? `Parameter: ${parameter.name}` : "Missing parameter";
+  }
+
+  return "Fixed length";
+}
+
+function getConnectionPointDescription(log) {
+  if (log.parentLogId === null) {
+    return "Base log";
+  }
+
+  const percent = log.connectionPosition * 100;
+
+  if (percent === 0) {
+    return "Start (0%)";
+  }
+
+  if (percent === 50) {
+    return "Middle (50%)";
+  }
+
+  if (percent === 100) {
+    return "End (100%)";
+  }
+
+  return `Custom (${percent}%)`;
+}
+
+function exportCutList() {
+  // Key: resolved length in millimetres.
+  // Value: number of logs with that length.
+  const quantitiesByLength = new Map();
+
+  for (const log of project.logs) {
+    const lengthMm = getLogLengthMm(log);
+
+    quantitiesByLength.set(
+      lengthMm,
+      (quantitiesByLength.get(lengthMm) ?? 0) + 1,
+    );
+  }
+
+  const rows = [
+    ["Length (mm)", "Quantity", "Total length (mm)", "Total length (m)"],
+  ];
+
+  const lengthsMm = [...quantitiesByLength.keys()].sort((a, b) => a - b);
+
+  for (const lengthMm of lengthsMm) {
+    const quantity = quantitiesByLength.get(lengthMm);
+    const totalLengthMm = lengthMm * quantity;
+
+    rows.push([
+      lengthMm,
+      quantity,
+      totalLengthMm,
+      (totalLengthMm / 1000).toFixed(2),
+    ]);
+  }
+
+  const totalLengthMm = getTotalLengthMm(project.logs);
+
+  rows.push([]);
+  rows.push([
+    "Overall total",
+    "",
+    totalLengthMm,
+    (totalLengthMm / 1000).toFixed(2),
+  ]);
+
+  downloadCsv("log-builder-cut-list.csv", rows);
+}
+
+function exportAssemblyGuide() {
+  const rows = [
+    [
+      "Assembly step",
+      "Log",
+      "Length source",
+      "Resolved length (mm)",
+      "Direction",
+      "Attach to",
+      "Connection point",
+      "Start X (mm)",
+      "Start Y (mm)",
+      "Start Z (mm)",
+    ],
+  ];
+
+  for (const [index, log] of project.logs.entries()) {
+    const start = getLogStart(log);
+
+    let parentDescription = "Ground / origin";
+
+    if (log.parentLogId !== null) {
+      const parentIndex = project.logs.findIndex(
+        (candidate) => candidate.id === log.parentLogId,
+      );
+
+      parentDescription =
+        parentIndex === -1 ? "Missing parent log" : `Log ${parentIndex + 1}`;
+    }
+
+    rows.push([
+      index + 1,
+      `Log ${index + 1}`,
+      getLengthSourceDescription(log),
+      getLogLengthMm(log),
+      log.direction.toUpperCase(),
+      parentDescription,
+      getConnectionPointDescription(log),
+      start.x.toFixed(0),
+      start.y.toFixed(0),
+      start.z.toFixed(0),
+    ]);
+  }
+
+  downloadCsv("log-builder-assembly-guide.csv", rows);
+}
+
 function renderProject() {
   const totalLengthMm = getTotalLengthMm(project.logs);
   const totalLengthMetres = totalLengthMm / 1000;
@@ -357,6 +517,11 @@ function renderProject() {
     `${totalLengthMetres.toFixed(2)} m`;
 
   undoButton.disabled = project.logs.length === 0;
+
+  const hasLogs = project.logs.length > 0;
+
+  exportCutListButton.disabled = !hasLogs;
+  exportAssemblyGuideButton.disabled = !hasLogs;
 
   renderParameterList();
   renderLengthSourceOptions();
@@ -704,6 +869,10 @@ undoButton.addEventListener("click", () => {
   clearFormError();
   renderProject();
 });
+
+exportCutListButton.addEventListener("click", exportCutList);
+
+exportAssemblyGuideButton.addEventListener("click", exportAssemblyGuide);
 
 renderProject();
 createThreePreview();
